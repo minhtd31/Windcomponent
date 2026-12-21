@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tra cứu BRF">
+<meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Tra cứu BRF</title>
+<style>
+:root{--bg:#0b1220;--panel:#121b2e;--card:#18233a;--line:#26334f;--tx:#e8eefb;--mut:#8fa0c0;--acc:#4da3ff;--me:#2563eb;
+  --vang:#f5c542;--cu:#9aa4b2;--anh:#ff9f43;--hl:#ffd54a5e}
+@media (prefers-color-scheme: light){:root{--bg:#eef2f8;--panel:#fff;--card:#fff;--line:#d7deea;--tx:#111827;--mut:#5b6b85;
+  --acc:#1d6fe0;--me:#1d6fe0;--hl:#ffd54a66}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);
+  font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+body{display:flex;flex-direction:column;height:100dvh}
+header{padding:calc(env(safe-area-inset-top) + 8px) 14px 8px;background:var(--panel);border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;flex:1}
+header small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+.ibtn{background:none;border:0;color:var(--acc);font-size:22px;padding:4px 6px}
+#chat{flex:1;overflow-y:auto;padding:12px 10px 4px;-webkit-overflow-scrolling:touch}
+.me{margin:10px 0 10px auto;max-width:85%;width:fit-content;background:var(--me);color:#fff;padding:8px 13px;
+  border-radius:18px 18px 4px 18px;word-break:break-word}
+.me small{opacity:.75;font-size:12px;margin-left:6px}
+.bot{margin:6px 0 14px;max-width:100%}
+.bot .note{color:var(--mut);font-size:13px;margin:0 4px 6px}
+.grp{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--acc);margin:12px 4px 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:0 0 8px;cursor:pointer}
+.card:active{transform:scale(.99);opacity:.85}
+.card .h{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:14px}
+.card .doc{font-weight:650}
+.card .pg{color:var(--mut);font-size:13px}
+.card .s{font-size:14.5px;margin-top:5px;color:var(--tx);opacity:.92}
+mark{background:var(--hl);color:inherit;border-radius:3px;padding:0 1px;font-weight:650}
+.tag{font-size:11.5px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);white-space:nowrap}
+.tag.vang{background:#f5c54233;border-color:var(--vang)}
+.tag.cu{color:var(--cu)}
+.tag.anh{background:#ff9f4322;border-color:var(--anh)}
+.tag.kind{background:var(--acc);color:#fff;border-color:var(--acc)}
+.sys{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:8px 2px}
+.sys h2{font-size:17px;margin:0 0 6px}
+.sys p{margin:6px 0;color:var(--mut);font-size:14.5px}
+.sys ol{padding-left:20px;margin:6px 0;font-size:14.5px}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:12px;padding:11px 16px;font-size:16px;font-weight:600;width:100%;margin-top:8px}
+.btn.sub{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+footer{background:var(--panel);border-top:1px solid var(--line);padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
+#chips{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 7px;scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:16px;padding:5px 12px;font-size:14px}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+form{display:flex;gap:8px;align-items:flex-end}
+#q{flex:1;font-size:16px;padding:10px 14px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--tx);outline:none}
+#send{width:42px;height:42px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:20px;flex:none}
+/* xem trang */
+#viewer{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;z-index:10}
+#viewer.open{display:flex}
+#vh{padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:flex-start}
+#vh .t{flex:1;font-size:14px}
+#vh .t b{font-size:16px}
+#vwarn{margin:10px 12px 0;padding:9px 11px;border-radius:10px;font-size:14px;display:none}
+#vwarn.on{display:block;background:#ff9f4322;border:1px solid var(--anh)}
+#vtext{flex:1;overflow:auto;padding:12px 12px 20px;white-space:pre-wrap;word-break:break-word;
+  font:14px/1.45 ui-monospace,"SF Mono",Menlo,monospace;-webkit-overflow-scrolling:touch}
+#vf{display:flex;gap:8px;padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);background:var(--panel);border-top:1px solid var(--line)}
+#vf button{flex:1;border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:12px;padding:11px;font-size:15px}
+#vf .zoom{flex:0 0 52px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Tra cứu BRF <small id="st">Đang khởi động…</small></h1>
+  <button class="ibtn" id="gear" title="Kho tài liệu">⚙︎</button>
+</header>
+<div id="chat"></div>
+<footer>
+  <div id="chips"></div>
+  <form id="f" autocomplete="off">
+    <input id="q" type="search" enterkeyhint="search" placeholder="Từ khoá tiếng Anh, vd: crosswind limit" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <button id="send" aria-label="Tra">➤</button>
+  </form>
+</footer>
+<div id="viewer">
+  <div id="vh"><div class="t" id="vt"></div><button class="ibtn" id="vclose">✕</button></div>
+  <div id="vwarn"></div>
+  <div id="vtext"></div>
+  <div id="vf"><button id="vprev">◀ Trang trước</button><button class="zoom" id="vzoom">A±</button><button id="vnext">Trang sau ▶</button></div>
+</div>
+<input type="file" id="file" hidden>
+<script>
+const $ = s => document.querySelector(s);
+const chat = $('#chat');
+const CHIPS = [['', 'Tất cả'], ['FON'], ['FOM'], ['SOP'], ['FCOM'], ['FCTM'], ['QRH'], ['MEL'], ['JEPPESEN'], ['ICAO'], ['@moinoi', '📋 Mọi nơi nhắc tới']];
+let loai = '', ready = false;
+
+// ---------- worker ----------
+const W = new Worker('worker.js', { type: 'module' });
+let seq = 0; const wait = new Map();
+W.onmessage = e => {
+  const m = e.data, w = wait.get(m.id);
+  if (!w) return;
+  if ('progress' in m) { w.onProgress && w.onProgress(m.progress); return; }
+  wait.delete(m.id);
+  m.ok ? w.res(m.data) : w.rej(new Error(m.data));
+};
+W.onerror = e => sysMsg('<h2>❌ Lỗi khởi động</h2><p>' + esc(e.message || 'Trình duyệt không chạy được phần tra cứu.') + '</p>');
+const call = (cmd, arg, onProgress) => new Promise((res, rej) => { const id = ++seq; wait.set(id, { res, rej, onProgress }); W.postMessage({ id, cmd, arg }); });
+
+// ---------- tien ich ----------
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const hl = s => esc(s).replace(/\u0001/g, '<mark>').replace(/\u0002/g, '</mark>');
+const scrollEnd = () => requestAnimationFrame(() => chat.scrollTop = chat.scrollHeight);
+function add(cls, html) { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; chat.appendChild(d); return d; }
+function sysMsg(html) { const d = add('sys', html); scrollEnd(); return d; }
+
+function chipsDraw() {
+  $('#chips').innerHTML = CHIPS.map(([k, l]) => `<button class="chip${k === loai ? ' on' : ''}" data-k="${k}">${l || k}</button>`).join('');
+}
+$('#chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; loai = b.dataset.k; chipsDraw();
+  $('#q').placeholder = loai === '@moinoi' ? 'Cụm từ chính xác, vd: manual engine start' : loai ? 'Chỉ tra trong ' + loai : 'Từ khoá tiếng Anh, vd: crosswind limit'; };
+
+function setStatus(i) {
+  $('#st').textContent = i && i.ready ? `Offline · ${i.docs} tài liệu · ${i.pages.toLocaleString('vi-VN')} trang` +
+    (localStorage.kho_ngay ? ' · nạp ' + localStorage.kho_ngay : '') : 'Chưa có kho tài liệu';
+}
+
+// ---------- nap kho ----------
+function welcome(update) {
+  sysMsg(`<h2>${update ? '🔄 Cập nhật kho tài liệu' : '👋 Nạp kho tài liệu (1 lần)'}</h2>
+    <ol><li>Tải <b>thu_vien.db</b> từ NAS (BRF_VNA → 09_IPHONE_OFFLINE) về app Tệp.</li>
+    <li>Bấm nút dưới, chọn file đó. Chép mất khoảng 1 phút.</li></ol>
+    <p>Kho chỉ nằm trong iPhone, không gửi đi đâu. Nạp xong dùng offline hoàn toàn.</p>
+    <button class="btn" data-act="pick">📂 Chọn file thu_vien.db</button>`);
+}
+chat.addEventListener('click', e => {
+  const b = e.target.closest('[data-act="pick"]'); if (b) { $('#file').click(); return; }
+  const c = e.target.closest('.card'); if (c) openPage(c.dataset.rel, +c.dataset.page);
+});
+$('#gear').onclick = () => welcome(ready);
+$('#file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const box = sysMsg(`<h2>⏳ Đang chép kho vào iPhone…</h2><p>${esc(f.name)} · ${(f.size / 1e6).toFixed(0)} MB. Đừng tắt màn hình.</p>
+    <div class="bar"><i></i></div><p class="pct">0%</p>`);
+  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (_) { }
+  try {
+    const i = await call('import', f, p => { box.querySelector('.bar i').style.width = (p * 100).toFixed(0) + '%'; box.querySelector('.pct').textContent = (p * 100).toFixed(0) + '%'; });
+    if (!i.fts) throw new Error('Kho không tra được (thiếu FTS5).');
+    localStorage.kho_ngay = new Date().toLocaleDateString('vi-VN');
+    ready = true; setStatus(i);
+    box.innerHTML = `<h2>✅ Đã nạp xong</h2><p>${i.docs} tài liệu, ${i.pages.toLocaleString('vi-VN')} trang. Gõ từ khoá ở dưới để tra.</p>`;
+  } catch (err) {
+    box.innerHTML = `<h2>❌ Không nạp được</h2><p>${esc(err.message)}</p><p>Kiểm tra đúng file thu_vien.db và iPhone còn trống ≥ 1 GB.</p>
+      <button class="btn" data-act="pick">Thử lại</button>`;
+  }
+};
+
+// ---------- tra ----------
+function cardHtml(it) {
+  const tags = [];
+  if (it.trung) tags.push(`<span class="tag">+${it.trung} ${/QRH|MEL/.test(it.kind) ? 'tàu khác' : 'bản giống'}</span>`);
+  if (it.flag && it.flag.t === 'vang') tags.push('<span class="tag vang">🟨 Trang vàng TR</span>');
+  if (it.flag && it.flag.t === 'cu') tags.push(`<span class="tag cu">⚪ Bản cũ → tr ${it.flag.ref}</span>`);
+  if (it.img) tags.push('<span class="tag anh">📷 có bảng ảnh</span>');
+  if (it.ma && it.ma.length) tags.push(`<span class="tag">mục ${esc(it.ma.join('; '))}</span>`);
+  return `<div class="card" data-rel="${esc(it.rel)}" data-page="${it.page}">
+    <div class="h"><span class="tag kind">${esc(it.kind)}</span><span class="doc">${esc(it.file)}</span>
+    <span class="pg">tr ${it.page} · ${esc(it.ver)}</span>${tags.join('')}</div>
+    <div class="s">${hl(it.snip)}</div></div>`;
+}
+
+async function hoi(q) {
+  const mn = loai === '@moinoi';
+  add('me', esc(q) + (loai ? `<small>${mn ? 'mọi nơi' : loai}</small>` : ''));
+  const box = add('bot', '<div class="note">Đang tra…</div>');
+  scrollEnd();
+  try {
+    const r = mn ? await call('moiNoi', { q }) : await call('tra', { q, loai: loai || null });
+    let h = '';
+    if (r.them && r.them.length) h += `<div class="note">+ từ đồng nghĩa: ${esc(r.them.join(' | '))}</div>`;
+    if (mn) h += `<div class="note">📋 ${r.total} trang có đúng cụm từ (trang trùng nội dung tính 1 lần)</div>`;
+    if (!r.groups.length) h += '<div class="note">Không tìm thấy. Thử từ khoá tiếng Anh khác, bớt từ, hoặc thêm từ đồng nghĩa cách nhau bằng dấu |</div>';
+    for (const g of r.groups) {
+      h += `<div class="grp">${esc(g.name)}${g.total > g.items.length ? ` · ${g.total} trang, hiện ${g.items.length}` : ''}</div>`;
+      h += g.items.map(cardHtml).join('');
+    }
+    h += `<div class="note">⏱ ${(r.ms / 1000).toFixed(2)} s · chạm vào thẻ để đọc nguyên văn trang</div>`;
+    box.innerHTML = h;
+  } catch (err) { box.innerHTML = `<div class="note">❌ ${esc(err.message)}</div>`; }
+  box.scrollIntoView({ block: 'start' });
+}
+
+$('#f').onsubmit = e => {
+  e.preventDefault();
+  const q = $('#q').value.trim();
+  if (!q) return;
+  if (!ready) { welcome(false); return; }
+  $('#q').value = ''; $('#q').blur();
+  lastQ = q;
+  hoi(q);
+};
+
+// ---------- xem trang ----------
+let cur = null, fs = +(localStorage.fs || 14);
+const applyFs = () => $('#vtext').style.fontSize = fs + 'px';
+let lastQ = '';
+async function openPage(rel, page, keepScroll) {
+  const p = await call('trang', { rel, page });
+  if (!p) return;
+  cur = p;
+  $('#vt').innerHTML = `<span class="tag kind">${esc(p.kind)}</span> <b>${esc(p.file)}</b><br>tr ${p.page}/${p.pages} · ${esc(p.ver)}` +
+    (p.flag && p.flag.t === 'vang' ? ' · 🟨 Trang vàng TR' : '') + (p.flag && p.flag.t === 'cu' ? ` · ⚪ Bản cũ – dùng trang vàng ở tr ${p.flag.ref}` : '');
+  const t = (p.text || '').trim();
+  const w = $('#vwarn');
+  if (p.img > 0 || t.length < 200) {
+    w.className = 'on';
+    w.textContent = `📷 Trang có ${p.img > 0 ? p.img + ' hình/bảng dạng ẢNH' : 'nội dung dạng ảnh scan'} – chữ/số trong ảnh KHÔNG hiện dưới đây. Mở PDF gốc trên Moplus, trang ${p.page}.`;
+  } else w.className = '';
+  let html = esc(t || '(trang gần như không có chữ)');
+  const words = [...new Set(lastQ.toLowerCase().split(/[|\s"]+/).filter(x => x.length >= 3))];
+  if (words.length) {
+    const rx = new RegExp('(' + words.map(x => esc(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+    html = html.replace(rx, '<mark>$1</mark>');
+  }
+  $('#vtext').innerHTML = html;
+  const firstMark = $('#vtext mark');
+  $('#vtext').scrollTop = 0;
+  $('#vprev').disabled = p.page <= 1; $('#vnext').disabled = p.page >= p.pages;
+  applyFs();
+  $('#viewer').classList.add('open');
+  if (firstMark && keepScroll !== true) requestAnimationFrame(() => { $('#vtext').scrollTop = Math.max(0, firstMark.offsetTop - $('#vtext').offsetTop - 80); });
+}
+$('#vclose').onclick = () => $('#viewer').classList.remove('open');
+$('#vprev').onclick = () => cur && openPage(cur.rel, cur.page - 1, true);
+$('#vnext').onclick = () => cur && openPage(cur.rel, cur.page + 1, true);
+$('#vzoom').onclick = () => { fs = fs >= 20 ? 12 : fs + 2; localStorage.fs = fs; applyFs(); };
+
+// ---------- khoi dong ----------
+chipsDraw();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+call('init').then(i => {
+  ready = !!i.ready; setStatus(i);
+  if (!ready) welcome(false);
+  else sysMsg('<p>Gõ từ khoá tiếng Anh như trong tài liệu (vd <b>crosswind limit</b>, <b>eng fire</b>, <b>32-42-01</b>). Nhiều cách gọi: cách nhau bằng <b>|</b>. Chọn nhóm ở hàng nút để chỉ tra 1 loại sách.</p>');
+}).catch(err => sysMsg('<h2>❌ Không khởi động được</h2><p>' + esc(err.message) + '</p><p>Cần iOS 17 trở lên. Hãy mở từ biểu tượng trên màn hình chính.</p>'));
+</script>
+</body>
+</html>

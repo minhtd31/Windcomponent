@@ -1,6 +1,6 @@
 // WindCalc service worker — cache-first, works fully offline.
 // Bump VERSION whenever index.html or other files change.
-const VERSION = 'windcalc-v3';
+const VERSION = 'windcalc-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -21,7 +21,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('windcalc-') && k !== VERSION).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -30,6 +30,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (new URL(req.url).pathname.includes('/tra-cuu/')) return;   // app Tra cứu BRF có service worker riêng
 
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
