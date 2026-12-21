@@ -9,7 +9,14 @@ const NAMED = new Set(GROUPS.flatMap(g => g[1] || []));
 const SKIP_REL = ['2.11 REF-FCD/2. SIM'];
 const MN_LIM = { MEL: 40, QRH: 20, FCOM: 20 };
 const SYN = { failure: ['malfunction'], passengers: ['occupants'], passenger: ['occupants'], pax: ['occupants'],
-  'khách': ['occupants', 'passengers'] };
+  'khách': ['occupants', 'passengers'],
+  // viet tat hang khong (22/12/2026)
+  mlw: ['maximum landing weight'], mtow: ['maximum takeoff weight'], mzfw: ['maximum zero fuel weight'],
+  tow: ['takeoff weight'], lw: ['landing weight'], max: ['maximum'], min: ['minimum'],
+  'x-wind': ['crosswind'], xwind: ['crosswind'], 't/o': ['takeoff'], 'take-off': ['takeoff'], 'take off': ['takeoff'],
+  takeoff: ['take off'], ldg: ['landing'], eng: ['engine'], rwy: ['runway'], twy: ['taxiway'], wx: ['weather'],
+  'one engine taxi': ['single engine taxi'], 'single engine taxi': ['one engine taxi'] };
+let BANG_VIET_TAT = new Set();     // trang "danh muc chu viet tat" - day xuong cuoi
 const MA_MUC = /\b(\d{2}-\d{2}-\d{2}[A-Z]?)\b|ECAM Alert:\s*([^\n]{3,60})|\b(ENG \d\(\d\) [A-Z][A-Z /().0-9-]{3,40})/g;
 const HL0 = '\u0001', HL1 = '\u0002';
 
@@ -31,6 +38,8 @@ function openDb() {
   for (const r of rows('SELECT * FROM docs')) docs.set(r.rel, r);
   flags = new Map();
   try { for (const r of rows('SELECT rel, page, flag, ref FROM flags')) flags.set(r.rel + '|' + r.page, r); } catch (e) { }
+  BANG_VIET_TAT = new Set();
+  try { for (const r of rows('SELECT rel, page FROM viet_tat')) BANG_VIET_TAT.add(r.rel + '|' + r.page); } catch (e) { }
 }
 
 function rows(sql, bind) {
@@ -103,39 +112,57 @@ function moRong(qs) {
       if (!qs.includes(n) && !them.includes(n)) them.push(n);
     }
   }
-  return [qs.concat(them.slice(0, 4)), them.slice(0, 4)];
+  return [qs.concat(them.slice(0, 6)), them.slice(0, 6)];
+}
+
+// Bac khop (22/12/2026): 0 = dung cum tu lien nhau, 1 = cac tu gan nhau (<= 6 tu), 2 = du tu nhung rai rac, 3 = thieu tu.
+// Trang o bac thap hon luon dung truoc; cung bac thi xep theo bm25.
+function tuKhoa(sub) {
+  return (sub.match(/"[^"]+"|\S+/g) || []).filter(p => !p.startsWith('"'))
+    .map(p => p.replace(/[^\p{L}\p{N}_]/gu, ' ').trim()).filter(Boolean).flatMap(p => p.split(/\s+/));
+}
+function cacBac(sub) {
+  const ws = tuKhoa(sub), coNgoac = /"/.test(sub), out = [];
+  if (ws.length >= 2 && !coNgoac) {
+    out.push([0, '"' + ws.join(' ') + '"']);
+    out.push([1, 'NEAR(' + ws.map(w => '"' + w + '"').join(' ') + ', 6)']);
+  }
+  const andQ = ftsQuery(sub, false), orQ = ftsQuery(sub, true);
+  if (andQ) out.push([2, andQ]);
+  if (orQ && orQ !== andQ) out.push([3, orQ]);
+  return out;
 }
 
 function kwRows(qs) {
   const best = new Map();
   qs.forEach((sub, qi) => {
-    for (const useOr of [false, true]) {
-      const fq = ftsQuery(sub, useOr);
-      if (!fq) continue;
+    let n = 0;
+    for (const [bac0, fq] of cacBac(sub)) {
+      if (bac0 === 3 && n) break;                  // chi lay "thieu tu" khi khong co trang nao du tu
       let hits;
       try {
         hits = rows(`SELECT rel, page, phash, snippet(pages, 3, '${HL0}', '${HL1}', ' … ', 30) AS snip, bm25(pages) AS sc
                      FROM pages WHERE pages MATCH ? ORDER BY sc LIMIT 400`, [fq]);
       } catch (e) {
-        if (/fts5/i.test(String(e))) throw e;
+        if (/no such module/i.test(String(e))) throw e;
         continue;
       }
-      for (const h of hits) {
+      n += hits.length;
+      for (const h0 of hits) {
+        const h = h0;
         if (SKIP_REL.some(x => h.rel.includes(x)) || !docs.has(h.rel)) continue;
-        const sc = h.sc * (useOr ? 0.35 : 1.0);
+        const bac = bac0 + (BANG_VIET_TAT.has(h.rel + '|' + h.page) ? 2.5 : 0);
         const e = best.get(h.phash);
-        if (!e) best.set(h.phash, { rel: h.rel, page: h.page, snip: h.snip, sc, qs: new Set([qi]), and: !useOr });
+        if (!e) best.set(h.phash, { rel: h.rel, page: h.page, phash: h.phash, snip: h.snip, sc: h.sc, bac, qs: new Set([qi]) });
         else {
           e.qs.add(qi);
-          if (sc < e.sc) { e.sc = sc; e.snip = h.snip; }
-          e.and = e.and || !useOr;
+          if (bac < e.bac || (bac === e.bac && h.sc < e.sc)) { e.bac = bac; e.sc = h.sc; e.snip = h.snip; }
         }
       }
-      if (hits.length && !useOr) break;
     }
   });
   const out = [...best.values()];
-  out.sort((a, b) => (b.qs.size - a.qs.size) || ((a.and ? 0 : 1) - (b.and ? 0 : 1)) || (a.sc - b.sc));
+  out.sort((a, b) => (a.bac - b.bac) || (b.qs.size - a.qs.size) || (a.sc - b.sc));
   return out;
 }
 
@@ -237,6 +264,73 @@ function trang(rel, page) {
     img: soAnh(rel, +page), text: t };
 }
 
+// ---------- ngu canh cho AI Apple (22/12/2026) ----------
+// AI tren may chi doc ~4096 token (ca cau hoi + tra loi) -> lay toi da 4 doan trich ~1300 ky tu quanh tu khoa.
+const AI_MAX_TRANG = 4, AI_DOAN = 1300, AI_TONG = 5600;
+
+function doanTrich(text, terms, cums) {
+  const t = text || '', lo = t.toLowerCase();
+  const pos = [];
+  for (const w of terms) { let i = -1; while ((i = lo.indexOf(w, i + 1)) >= 0 && pos.length < 400) pos.push([i, w]); }
+  let start = 0, phrase = -1;
+  for (const c of cums || []) {                    // uu tien cho co DUNG cum tu (cac tu cach nhau boi khoang trang/xuong dong)
+    const m = new RegExp(c.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s\\-]+'), 'i').exec(t);
+    if (m && (phrase < 0 || m.index < phrase)) phrase = m.index;
+  }
+  if (phrase >= 0) start = Math.max(0, phrase - 350);
+  else if (pos.length) {
+    let best = -1;
+    for (const [p] of pos) {
+      const a = Math.max(0, p - AI_DOAN / 3), b = a + AI_DOAN;
+      const s = new Set(pos.filter(([q]) => q >= a && q < b).map(x => x[1])).size * 1000 + pos.filter(([q]) => q >= a && q < b).length;
+      if (s > best) { best = s; start = a; }
+    }
+  }
+  let a = start, b = Math.min(t.length, start + AI_DOAN);
+  const nl = t.lastIndexOf('\n', a); if (nl >= 0 && a - nl < 200) a = nl + 1;
+  const nl2 = t.indexOf('\n', b); if (nl2 >= 0 && nl2 - b < 200) b = nl2;
+  return (a > 0 ? '… ' : '') + t.slice(a, b).replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim() + (b < t.length ? ' …' : '');
+}
+
+function apDung(text) {
+  const m = (text || '').match(/Applicable to:[^\n]*(\n[^\n]*VN-[^\n]*){0,3}/);
+  return m ? m[0].replace(/\s+/g, ' ').slice(0, 260) : '';
+}
+
+function nguCanhAI(q) {
+  let qs = q.split('|').map(s => s.trim()).filter(Boolean);
+  [qs] = moRong(qs);
+  let all = boTrung(kwRows(qs).filter(r => flagOf(r.rel, r.page)?.t !== 'cu'));
+  const phiCong = all.filter(r => docs.get(r.rel).kind !== 'TIEP VIEN');
+  if (phiCong.length) all = phiCong;
+  const duTu = all.filter(r => r.bac < 3);              // uu tien trang co du tu khoa
+  if (duTu.length) all = duTu;
+  // giong danh sach tren man hinh: chia nhom FON > FOM > SOP > FCOM > FCTM > QRH > MEL > khac...,
+  // lay trang dau moi nhom truoc, roi trang thu hai... toi da AI_MAX_TRANG
+  const nhom = GROUPS.map(([, kinds]) => all.filter(r => { const k = docs.get(r.rel).kind; return kinds ? kinds.includes(k) : !NAMED.has(k); }));
+  const list = [];
+  for (let vong = 0; list.length < AI_MAX_TRANG && vong < 4; vong++)
+    for (const g of nhom) if (g[vong] && list.length < AI_MAX_TRANG) list.push(g[vong]);
+  const thuTu = r => { const k = docs.get(r.rel).kind; const i = GROUPS.findIndex(g => g[1] ? g[1].includes(k) : !NAMED.has(k)); return i < 0 ? 99 : i; };
+  list.sort((a, b) => thuTu(a) - thuTu(b));
+  const terms = [...new Set(qs.flatMap(tuKhoa).map(w => w.toLowerCase()).filter(w => w.length >= 2))];
+  const cums = qs.map(tuKhoa).filter(ws => ws.length >= 2);
+  const nguon = [], doan = [];
+  let tong = 0;
+  list.forEach((r, i) => {
+    const d = docs.get(r.rel), t = layChu(r.rel, r.page) || '';
+    let x = doanTrich(t, terms, cums);
+    if (tong + x.length > AI_TONG) x = x.slice(0, Math.max(300, AI_TONG - tong)) + ' …';
+    tong += x.length;
+    const ad = apDung(t), fl = flagOf(r.rel, r.page);
+    const n = i + 1;
+    nguon.push({ n, rel: r.rel, page: r.page, kind: d.kind, file: ten(r.rel), ver: ver(d), flag: fl, img: soAnh(r.rel, r.page) });
+    doan.push(`[${n}] ${d.kind} – ${ten(r.rel)} – trang ${r.page}${fl?.t === 'vang' ? ' (trang vàng TR, đang áp dụng)' : ''}` +
+      (ad && !x.includes('Applicable to') ? `\n${ad}` : '') + `\n${x}`);
+  });
+  return { nguon, doan: doan.join('\n\n') };
+}
+
 onmessage = async e => {
   const { id, cmd, arg } = e.data;
   try {
@@ -248,6 +342,7 @@ onmessage = async e => {
     else if (cmd === 'moiNoi') data = moiNoi(arg.q);
     else if (cmd === 'trang') data = trang(arg.rel, arg.page);
     else if (cmd === 'info') data = info();
+    else if (cmd === 'ai') data = nguCanhAI(arg.q);
     send(id, true, data);
   } catch (err) {
     send(id, false, String(err && err.message || err));

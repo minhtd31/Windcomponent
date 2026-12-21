@@ -73,6 +73,17 @@ form{display:flex;gap:8px;align-items:flex-end}
 #vf{display:flex;gap:8px;padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);background:var(--panel);border-top:1px solid var(--line)}
 #vf button{flex:1;border:1px solid var(--line);background:var(--card);color:var(--tx);border-radius:12px;padding:11px;font-size:15px}
 #vf .zoom{flex:0 0 52px}
+/* AI */
+.aibtn{display:block;width:100%;margin:2px 0 4px;padding:11px;border-radius:12px;border:1px solid var(--acc);background:transparent;color:var(--acc);font-size:15.5px;font-weight:600}
+#aisheet{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;z-index:20}
+#aisheet.open{display:flex}
+#aisheet .box{background:var(--panel);width:100%;border-radius:18px 18px 0 0;padding:16px 14px calc(env(safe-area-inset-bottom) + 14px);max-height:88dvh;overflow:auto}
+#aisheet h2{font-size:17px;margin:0 0 8px}
+#aisheet textarea{width:100%;min-height:76px;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--tx);resize:vertical}
+#aisheet .src{font-size:13.5px;color:var(--mut);margin:8px 0}
+.ans{background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:12px;margin:0 0 8px;white-space:pre-wrap;word-break:break-word;font-size:15.5px}
+.ans .warn{display:block;font-size:12.5px;color:var(--anh);margin-bottom:6px;white-space:normal}
+.ref{display:inline-block;background:var(--acc);color:#fff;border-radius:8px;padding:0 6px;font-size:12.5px;font-weight:700;cursor:pointer}
 </style>
 </head>
 <body>
@@ -94,6 +105,14 @@ form{display:flex;gap:8px;align-items:flex-end}
   <div id="vtext"></div>
   <div id="vf"><button id="vprev">◀ Trang trước</button><button class="zoom" id="vzoom">A±</button><button id="vnext">Trang sau ▶</button></div>
 </div>
+<div id="aisheet"><div class="box">
+  <h2>🤖 Hỏi AI Apple (trên máy, offline)</h2>
+  <textarea id="aicau" placeholder="Câu hỏi – gõ tiếng Việt được"></textarea>
+  <div class="src" id="aisrc">Đang chọn đoạn tài liệu…</div>
+  <button class="btn" id="aigo">Gửi cho AI</button>
+  <button class="btn sub" id="aihuy">Huỷ</button>
+  <p class="src">Lần đầu dùng: cần tạo Phím tắt tên <b>Hoi AI BRF</b> – bấm ⚙︎ để xem cách tạo.</p>
+</div></div>
 <input type="file" id="file" hidden>
 <script>
 const $ = s => document.querySelector(s);
@@ -142,9 +161,13 @@ function welcome(update) {
 }
 chat.addEventListener('click', e => {
   const b = e.target.closest('[data-act="pick"]'); if (b) { $('#file').click(); return; }
+  const a = e.target.closest('[data-act="ai"]'); if (a) { moAI(a.dataset.q); return; }
+  const d = e.target.closest('[data-act="dan"]'); if (d) { danTraLoi(d.closest('.sys')); return; }
+  const g = e.target.closest('[data-act="huongdan"]'); if (g) { huongDanPhimTat(); return; }
+  const rf = e.target.closest('.ref'); if (rf) { openPage(rf.dataset.rel, +rf.dataset.page); return; }
   const c = e.target.closest('.card'); if (c) openPage(c.dataset.rel, +c.dataset.page);
 });
-$('#gear').onclick = () => welcome(ready);
+$('#gear').onclick = () => { welcome(ready); sysMsg('<button class="btn sub" data-act="huongdan">🤖 Cách tạo Phím tắt "Hoi AI BRF"</button>'); };
 $('#file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
@@ -193,6 +216,7 @@ async function hoi(q) {
       h += g.items.map(cardHtml).join('');
     }
     h += `<div class="note">⏱ ${(r.ms / 1000).toFixed(2)} s · chạm vào thẻ để đọc nguyên văn trang</div>`;
+    if (r.groups.length) h += `<button class="aibtn" data-act="ai" data-q="${esc(q)}" data-mn="${mn ? 1 : ''}">🤖 Hỏi AI Apple về câu này</button>`;
     box.innerHTML = h;
   } catch (err) { box.innerHTML = `<div class="note">❌ ${esc(err.message)}</div>`; }
   box.scrollIntoView({ block: 'start' });
@@ -243,9 +267,113 @@ $('#vprev').onclick = () => cur && openPage(cur.rel, cur.page - 1, true);
 $('#vnext').onclick = () => cur && openPage(cur.rel, cur.page + 1, true);
 $('#vzoom').onclick = () => { fs = fs >= 20 ? 12 : fs + 2; localStorage.fs = fs; applyFs(); };
 
+// ---------- AI Apple qua Phim tat (22/12/2026) ----------
+const PHIM_TAT = 'Hoi AI BRF';
+let aiCtx = null, aiQ = '';
+const LENH_AI = cau => `Bạn là trợ lý tra cứu tài liệu khai thác bay A320/A321 của Vietnam Airlines.
+QUY TẮC:
+- CHỈ dùng thông tin trong các ĐOẠN TRÍCH bên dưới. Không dùng hiểu biết bên ngoài, không suy đoán.
+- Trả lời bằng tiếng Việt, ngắn gọn, đúng trọng tâm câu hỏi. Giữ nguyên số liệu, đơn vị và thuật ngữ tiếng Anh.
+- Sau mỗi ý ghi nguồn bằng số trong ngoặc vuông, ví dụ [1] hoặc [2].
+- Đoạn trích có dòng "Applicable to" thì nói rõ áp dụng cho tàu nào.
+- Hai đoạn nói khác nhau thì nêu cả hai, kèm nguồn.
+- Nếu các đoạn trích không đủ để trả lời, chỉ trả lời: "Không thấy trong các đoạn đã tra." và nêu đoạn gần nhất.
+
+CÂU HỎI: ${cau}
+
+ĐOẠN TRÍCH:
+`;
+
+async function moAI(q) {
+  aiQ = q; aiCtx = null;
+  $('#aicau').value = q;
+  $('#aisrc').textContent = 'Đang chọn đoạn tài liệu…';
+  $('#aigo').disabled = true;
+  $('#aisheet').classList.add('open');
+  try {
+    aiCtx = await call('ai', { q });
+    if (!aiCtx.nguon.length) { $('#aisrc').textContent = 'Không có đoạn tài liệu nào để gửi.'; return; }
+    $('#aisrc').innerHTML = 'Sẽ gửi ' + aiCtx.nguon.length + ' đoạn: ' +
+      aiCtx.nguon.map(s => `[${s.n}] ${esc(s.kind)} tr ${s.page}`).join(' · ');
+    $('#aigo').disabled = false;
+  } catch (err) { $('#aisrc').textContent = '❌ ' + err.message; }
+}
+$('#aihuy').onclick = () => $('#aisheet').classList.remove('open');
+$('#aisheet').onclick = e => { if (e.target.id === 'aisheet') $('#aisheet').classList.remove('open'); };
+$('#aigo').onclick = () => {
+  if (!aiCtx) return;
+  const cau = $('#aicau').value.trim() || aiQ;
+  const text = LENH_AI(cau) + aiCtx.doan + '\n\nTRẢ LỜI:';
+  localStorage.ai_cho = JSON.stringify({ cau, nguon: aiCtx.nguon, t: Date.now(), dau: text.slice(0, 60) });
+  const url = 'shortcuts://run-shortcut?name=' + encodeURIComponent(PHIM_TAT) + '&input=clipboard';
+  const mo = () => { location.href = url; };
+  $('#aisheet').classList.remove('open');
+  add('me', esc(cau) + '<small>🤖 AI</small>');
+  choDan();
+  // ghi bang tam ngay trong cu cham (Safari doi vay), roi mo Phim tat
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(mo, () => saoChepCu(text) && mo());
+  else { saoChepCu(text); mo(); }
+};
+function saoChepCu(text) {
+  const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta);
+  ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch (_) { }
+  ta.remove(); return ok;
+}
+function choDan() {
+  if (document.querySelector('.sys[data-cho]')) return;
+  const d = sysMsg(`<h2>🤖 Đang chờ AI trả lời</h2><p>Phím tắt sẽ hiện câu trả lời và tự chép vào bảng tạm. Quay lại đây rồi bấm nút dưới để lưu vào khung chat, kèm nguồn bấm được.</p>
+    <button class="btn" data-act="dan">📋 Dán câu trả lời AI</button>`);
+  d.dataset.cho = '1';
+}
+async function danTraLoi(box) {
+  let cho; try { cho = JSON.parse(localStorage.ai_cho || 'null'); } catch (_) { }
+  if (!cho) { box && box.remove(); return; }
+  let t = '';
+  try { t = (await navigator.clipboard.readText()).trim(); } catch (_) { }
+  if (!t) { box.querySelector('p').textContent = 'Không đọc được bảng tạm. Bấm lại nút, rồi chọn "Dán" khi iPhone hỏi.'; return; }
+  if (t.startsWith(cho.dau.trim().slice(0, 40))) {
+    box.querySelector('p').innerHTML = 'Bảng tạm vẫn là câu hỏi – Phím tắt chưa chạy xong hoặc chưa được tạo. Bấm ⚙︎ để xem cách tạo Phím tắt <b>Hoi AI BRF</b>.';
+    return;
+  }
+  const by = n => cho.nguon.find(s => s.n === +n);
+  let html = esc(t).replace(/\[(\d+(?:\s*[,–-]\s*\d+)*)\]/g, (m, g) => g.split(/\s*[,–-]\s*/).map(n => {
+    const s = by(n); return s ? `<span class="ref" data-rel="${esc(s.rel)}" data-page="${s.page}">${n}</span>` : `[${n}]`;
+  }).join(' '));
+  let h = `<div class="ans"><span class="warn">⚠️ AI nhỏ trên máy – chỉ để tham khảo. Số liệu/giới hạn phải kiểm lại nguyên văn (bấm số nguồn).</span>${html}</div>`;
+  h += '<div class="grp">NGUỒN ĐÃ GỬI CHO AI</div>' + cho.nguon.map(s => cardHtml({ ...s, snip: '', trung: 0 })).join('');
+  const b = add('bot', h);
+  box.remove();
+  localStorage.removeItem('ai_cho');
+  b.scrollIntoView({ block: 'start' });
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  let cho; try { cho = JSON.parse(localStorage.ai_cho || 'null'); } catch (_) { }
+  if (cho && Date.now() - cho.t < 30 * 60e3) choDan();
+});
+function huongDanPhimTat() {
+  sysMsg(`<h2>🤖 Tạo Phím tắt "Hoi AI BRF" (1 lần)</h2>
+  <p>Cần bật Apple Intelligence: Cài đặt → Apple Intelligence &amp; Siri.</p>
+  <ol>
+  <li>Mở app <b>Phím tắt</b> → <b>+</b>. Đặt tên đúng: <b>Hoi AI BRF</b> (không dấu, có dấu cách).</li>
+  <li>Thêm tác vụ <b>Lấy bảng tạm</b> (Get Clipboard).</li>
+  <li>Thêm tác vụ <b>Sử dụng mô hình</b> (Use Model) → chọn <b>Trên thiết bị</b> (On-Device). Ô yêu cầu: chèn biến <b>Bảng tạm</b>. Tắt <b>Theo dõi</b> (Follow Up).</li>
+  <li>Thêm <b>Sao chép vào bảng tạm</b> (Copy to Clipboard) ← <b>Phản hồi</b> (Response).</li>
+  <li>Thêm <b>Hiển thị kết quả</b> (Show Result) ← <b>Phản hồi</b>. Bấm <b>Xong</b>.</li>
+  </ol>
+  <p>Dùng: tra từ khoá → bấm <b>🤖 Hỏi AI Apple</b> → sửa câu hỏi (tiếng Việt được) → Gửi. Đọc xong quay lại app, bấm <b>📋 Dán câu trả lời AI</b>.</p>`);
+}
+
 // ---------- khoi dong ----------
 chipsDraw();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator) {
+  const coCu = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => { });
+  let daTai = false;   // co ban moi -> tai lai 1 lan de dung ban moi
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (coCu && !daTai) { daTai = true; location.reload(); } });
+}
 call('init').then(i => {
   ready = !!i.ready; setStatus(i);
   if (!ready) welcome(false);
