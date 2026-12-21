@@ -210,6 +210,7 @@ async function hoi(q) {
     let h = '';
     if (r.them && r.them.length) h += `<div class="note">+ từ đồng nghĩa: ${esc(r.them.join(' | '))}</div>`;
     if (mn) h += `<div class="note">📋 ${r.total} trang có đúng cụm từ (trang trùng nội dung tính 1 lần)</div>`;
+    if (r.groups.length) h += `<button class="aibtn" data-act="ai" data-q="${esc(q)}">🤖 Hỏi AI Apple về câu này</button>`;
     if (!r.groups.length) h += '<div class="note">Không tìm thấy. Thử từ khoá tiếng Anh khác, bớt từ, hoặc thêm từ đồng nghĩa cách nhau bằng dấu |</div>';
     for (const g of r.groups) {
       h += `<div class="grp">${esc(g.name)}${g.total > g.items.length ? ` · ${g.total} trang, hiện ${g.items.length}` : ''}</div>`;
