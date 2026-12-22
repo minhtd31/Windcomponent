@@ -133,15 +133,27 @@ function cacBac(sub) {
   return out;
 }
 
+function coTieuDe(text, ws) {
+  if (!ws.length) return false;
+  for (const ln of (text || '').split('\n')) {
+    const l = ln.trim();
+    if (l.length < 3 || l.length > 70) continue;
+    const lo = l.toLowerCase();
+    if (ws.every(w => new RegExp('(^|[^\\p{L}\\p{N}])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'u').test(lo))) return true;
+  }
+  return false;
+}
+
 function kwRows(qs) {
   const best = new Map();
   qs.forEach((sub, qi) => {
     let n = 0;
+    const ws = tuKhoa(sub).map(w => w.toLowerCase());
     for (const [bac0, fq] of cacBac(sub)) {
       if (bac0 === 3 && n) break;                  // chi lay "thieu tu" khi khong co trang nao du tu
       let hits;
       try {
-        hits = rows(`SELECT rel, page, phash, snippet(pages, 3, '${HL0}', '${HL1}', ' … ', 30) AS snip, bm25(pages) AS sc
+        hits = rows(`SELECT rel, page, phash, snippet(pages, 3, '${HL0}', '${HL1}', ' … ', 30) AS snip, bm25(pages) AS sc, text
                      FROM pages WHERE pages MATCH ? ORDER BY sc LIMIT 400`, [fq]);
       } catch (e) {
         if (/no such module/i.test(String(e))) throw e;
@@ -151,7 +163,9 @@ function kwRows(qs) {
       for (const h0 of hits) {
         const h = h0;
         if (SKIP_REL.some(x => h.rel.includes(x)) || !docs.has(h.rel)) continue;
-        const bac = bac0 + (BANG_VIET_TAT.has(h.rel + '|' + h.page) ? 2.5 : 0);
+        // 22/12/2026 (danh gia 23 cau Khay): trang co TIEU DE/dong ngan chua du tu khoa -> len 1,5 bac;
+        // trang danh muc viet tat/dinh nghia chi xuong 1 bac (cau "X la gi?" van can trang dinh nghia)
+        const bac = bac0 - (coTieuDe(h.text, ws) ? 1.5 : 0) + (BANG_VIET_TAT.has(h.rel + '|' + h.page) ? 1 : 0);
         const e = best.get(h.phash);
         if (!e) best.set(h.phash, { rel: h.rel, page: h.page, phash: h.phash, snip: h.snip, sc: h.sc, bac, qs: new Set([qi]) });
         else {
@@ -266,7 +280,7 @@ function trang(rel, page) {
 
 // ---------- ngu canh cho AI Apple (22/12/2026) ----------
 // AI tren may chi doc ~4096 token (ca cau hoi + tra loi) -> lay toi da 4 doan trich ~1300 ky tu quanh tu khoa.
-const AI_MAX_TRANG = 4, AI_DOAN = 1300, AI_TONG = 5600;
+const AI_MAX_TRANG = 6, AI_DOAN = 950, AI_TONG = 5800;
 
 function doanTrich(text, terms, cums) {
   const t = text || '', lo = t.toLowerCase();
@@ -305,12 +319,17 @@ function nguCanhAI(q) {
   if (phiCong.length) all = phiCong;
   const duTu = all.filter(r => r.bac < 3);              // uu tien trang co du tu khoa
   if (duTu.length) all = duTu;
-  // giong danh sach tren man hinh: chia nhom FON > FOM > SOP > FCOM > FCTM > QRH > MEL > khac...,
-  // lay trang dau moi nhom truoc, roi trang thu hai... toi da AI_MAX_TRANG
-  const nhom = GROUPS.map(([, kinds]) => all.filter(r => { const k = docs.get(r.rel).kind; return kinds ? kinds.includes(k) : !NAMED.has(k); }));
-  const list = [];
-  for (let vong = 0; list.length < AI_MAX_TRANG && vong < 4; vong++)
-    for (const g of nhom) if (g[vong] && list.length < AI_MAX_TRANG) list.push(g[vong]);
+  // chon theo do khop (bac, so bo tu khoa, bm25) tren toan thu vien; moi file toi da 3 trang
+  // tai lieu khai thac chinh truoc; tai lieu huan luyen/tham khao (OM Part D, FCD REF, EFB, VAR, SIM...) chi bo sung
+  const CHINH = new Set(['FON', 'FOM', 'SOP', 'FCOM', 'FCTM', 'QRH', 'MEL', 'ROUTE MANUAL', 'PHM', 'CCOM', 'FDM', 'GOM', 'AFM']);
+  const phu = r => (CHINH.has(docs.get(r.rel).kind) && !SKIP_REL.some(x => r.rel.includes(x)) ? 0 : 1);
+  all = all.map((r, i) => [r, i]).sort((a, b) => (a[0].bac + phu(a[0]) * 1.5) - (b[0].bac + phu(b[0]) * 1.5) || a[1] - b[1]).map(x => x[0]);
+  const list = [], demFile = {};
+  for (const r of all) {
+    if (list.length >= AI_MAX_TRANG) break;
+    if ((demFile[r.rel] = (demFile[r.rel] || 0) + 1) > 3) continue;
+    list.push(r);
+  }
   const thuTu = r => { const k = docs.get(r.rel).kind; const i = GROUPS.findIndex(g => g[1] ? g[1].includes(k) : !NAMED.has(k)); return i < 0 ? 99 : i; };
   list.sort((a, b) => thuTu(a) - thuTu(b));
   const terms = [...new Set(qs.flatMap(tuKhoa).map(w => w.toLowerCase()).filter(w => w.length >= 2))];
